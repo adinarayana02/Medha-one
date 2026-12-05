@@ -12,6 +12,9 @@ const nextConfig = {
     domains: ['localhost', 'images.unsplash.com', 'assets.medha-one.com'],
   },
   async rewrites() {
+    if (process.env.VERCEL === '1' && !process.env.NEXT_PUBLIC_API_URL) {
+      return [];
+    }
     return [
       {
         source: '/api/v1/:path*',

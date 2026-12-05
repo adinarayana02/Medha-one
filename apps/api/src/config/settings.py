@@ -1,3 +1,5 @@
+import os
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -44,8 +46,12 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_SECRET: str = "rzp_test_medha_mock_secret"
     RAZORPAY_WEBHOOK_SECRET: str = "rzp_webhook_secret_test"
 
-    # Uploads
-    UPLOAD_DIR: Path = BASE_DIR / "uploads"
+    # Uploads (serverless platforms like Vercel have a read-only bundle dir and writable /tmp)
+    UPLOAD_DIR: Path = (
+        Path(tempfile.gettempdir()) / "medha_uploads"
+        if os.getenv("VERCEL")
+        else BASE_DIR / "uploads"
+    )
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MB
 
     # Rate limiting
@@ -68,4 +74,8 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    settings.UPLOAD_DIR = Path(tempfile.gettempdir()) / "medha_uploads"
+    settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
