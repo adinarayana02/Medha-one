@@ -1,0 +1,83 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  darkMode: "class",
+  content: [
+    "./app/**/*.{js,ts,jsx,tsx,mdx}",
+    "./pages/**/*.{js,ts,jsx,tsx,mdx}",
+    "./components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./lib/**/*.{js,ts,jsx,tsx,mdx}",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        brand: {
+          navy: "#101828",
+          ivory: "#F8F7F4",
+          orange: "#F47738",
+          burnt: "#D9571E",
+          white: "#FFFFFF",
+          stone: "#E8E3DA",
+          muted: "#667085",
+          darkGrey: "#344054",
+          border: "#E5E7EB",
+          borderStrong: "#D0D5DD",
+          // Dark palette tokens
+          darkBg: "#0B1220",
+          darkSurface: "#111C2E",
+          darkSurfaceSecondary: "#182438",
+          darkSurfaceElevated: "#1D2A3D",
+          darkTextPrimary: "#F5F7FA",
+          darkTextSecondary: "#AAB5C5",
+          darkTextMuted: "#7D8BA0",
+          darkBorder: "#29364A",
+          darkBorderStrong: "#3A4960",
+          darkOrange: "#FF8A4C",
+          darkOrangeHover: "#FFA06F",
+        },
+        medha: {
+          // Dynamic semantic bindings mapped to CSS variables
+          bg: "var(--background)",
+          surface: "var(--surface)",
+          surfaceSecondary: "var(--surface-secondary)",
+          surfaceElevated: "var(--surface-elevated)",
+          text: "var(--text-primary)",
+          secondary: "var(--text-secondary)",
+          muted: "var(--text-muted)",
+          border: "var(--border)",
+          borderStrong: "var(--border-strong)",
+          primary: "var(--primary)",
+          primaryHover: "var(--primary-hover)",
+          primaryForeground: "var(--primary-foreground)",
+          // Retain legacy semantic fallbacks
+          accent: "#F47738",
+          accentHover: "#D9571E",
+          accentLight: "#FF8A4C",
+          accentSoft: "rgba(244, 119, 56, 0.08)",
+          dark: "#101828",
+          success: "#16845B",
+          error: "#D92D20",
+          warning: "#B7791F",
+          info: "#2563EB",
+        },
+      },
+      fontFamily: {
+        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "sans-serif"],
+        heading: ["Satoshi", "Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
+        mono: ["JetBrains Mono", "SF Mono", "Menlo", "Consolas", "monospace"],
+      },
+      borderRadius: {
+        btn: "8px",
+        card: "12px",
+        modal: "16px",
+      },
+      boxShadow: {
+        subtle: "0 1px 2px 0 rgba(16, 24, 40, 0.05)",
+        card: "0 1px 3px 0 rgba(16, 24, 40, 0.08), 0 1px 2px -1px rgba(16, 24, 40, 0.04)",
+        cardHover: "0 8px 24px -4px rgba(16, 24, 40, 0.08), 0 4px 8px -2px rgba(16, 24, 40, 0.04)",
+        float: "0 16px 32px -8px rgba(16, 24, 40, 0.12), 0 0 0 1px rgba(16, 24, 40, 0.05)",
+        orangeGlow: "0 0 20px -2px rgba(244, 119, 56, 0.25)",
+      },
+    },
+  },
+  plugins: [],
+};
