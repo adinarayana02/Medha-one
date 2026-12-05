@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.config.settings import settings
 
 DESKTOP_DOWNLOAD_URL = (
-    "https://github.com/medha-one/medha_one_desktop_app/releases/latest/download/Medha-one-Setup-1.0.0.exe"
+    "https://github.com/medha-one/medha_one_desktop_app/releases/download/v1.0.0/Medha-one-Setup-1.0.0.exe"
 )
 
 
