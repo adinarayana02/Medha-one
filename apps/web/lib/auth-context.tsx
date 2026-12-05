@@ -189,6 +189,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session?.access_token) {
         await syncWithBackend(session.access_token);
+        if (
+          event === "SIGNED_IN" &&
+          typeof window !== "undefined" &&
+          window.location.search.includes("code=") &&
+          !window.location.pathname.startsWith("/app") &&
+          !window.location.pathname.startsWith("/reset-password")
+        ) {
+          const target = sessionStorage.getItem("medha_after_login_redirect") || "/app";
+          sessionStorage.removeItem("medha_after_login_redirect");
+          router.replace(target);
+        }
       } else if (event === "SIGNED_OUT") {
         setUser(null);
         setToken(null);
@@ -336,8 +347,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loginWithGoogle = async () => {
-    const redirectUrl =
-      typeof window !== "undefined" ? `${window.location.origin}/app` : "http://localhost:3000/app";
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : process.env.NEXT_PUBLIC_APP_URL || "https://medha-one.vercel.app";
+    const redirectUrl = `${origin}/app`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {

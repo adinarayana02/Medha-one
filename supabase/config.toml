@@ -14,8 +14,15 @@ major_version = 15
 
 [auth]
 enabled = true
-site_url = "http://localhost:3000"
-additional_redirect_urls = ["https://localhost:3000", "http://localhost:3000/app"]
+site_url = "https://medha-one.vercel.app"
+additional_redirect_urls = [
+  "https://medha-one.vercel.app/**",
+  "https://medha-one.vercel.app/app",
+  "https://medha-one.vercel.app/reset-password",
+  "http://localhost:3000/**",
+  "http://localhost:3000/app",
+  "http://localhost:3000/reset-password"
+]
 jwt_expiry = 3600
 enable_signup = true
 

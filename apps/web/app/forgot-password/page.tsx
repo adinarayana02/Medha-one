@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
 
       const redirectUrl = typeof window !== "undefined"
         ? `${window.location.origin}/reset-password`
-        : "http://localhost:3000/reset-password";
+        : `${process.env.NEXT_PUBLIC_APP_URL || "https://medha-one.vercel.app"}/reset-password`;
 
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: redirectUrl,
