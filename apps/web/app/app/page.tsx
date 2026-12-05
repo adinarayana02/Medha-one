@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
+import { getVideoSources } from "@/lib/media";
 import { dashboardService } from "@/services/dashboard.service";
 import { DEFAULT_REFERENCE_METRICS, UserMetrics } from "@/lib/user-metrics";
 import { apiRequest, MEDHA_REFRESH_EVENT } from "@/lib/api-client";
@@ -300,14 +301,16 @@ export default function AppPage() {
         <div className="relative rounded-2xl overflow-hidden bg-black aspect-video max-h-[460px] w-full border border-slate-200/60 dark:border-slate-800 flex items-center justify-center group shadow-md">
           <video
             id="walkthrough-video"
-            src="/dashboard-demo.mp4"
             preload="metadata"
             className="w-full h-full object-contain"
             controls
             playsInline
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
-          />
+          >
+            <source src={getVideoSources("dashboard-demo.mp4").cdn} type="video/mp4" />
+            <source src={getVideoSources("dashboard-demo.mp4").local} type="video/mp4" />
+          </video>
           {!isPlaying && (
             <button
               onClick={toggleVideo}

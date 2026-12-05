@@ -3,6 +3,7 @@
 import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
+import { getVideoSources } from "@/lib/media";
 import {
   Play,
   Download,
@@ -151,7 +152,6 @@ export function Hero() {
                 <div className="relative aspect-video bg-black">
                   <video
                     ref={videoRef}
-                    src="/hero-promotion.mp4"
                     preload="metadata"
                     autoPlay
                     loop
@@ -159,7 +159,10 @@ export function Hero() {
                     playsInline
                     controls
                     className="w-full h-full object-contain"
-                  />
+                  >
+                    <source src={getVideoSources("hero-promotion.mp4").cdn} type="video/mp4" />
+                    <source src={getVideoSources("hero-promotion.mp4").local} type="video/mp4" />
+                  </video>
                 </div>
 
                 <div className="px-4 py-2 bg-black/50 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/70">

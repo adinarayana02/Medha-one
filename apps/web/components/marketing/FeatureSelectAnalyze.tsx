@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import Link from "next/link";
+import { getVideoSources } from "@/lib/media";
 import { SearchCode, CheckCircle2, ArrowRight, Play, Pause, Volume2, VolumeX } from "lucide-react";
 
 export function FeatureSelectAnalyze() {
@@ -63,13 +64,15 @@ export function FeatureSelectAnalyze() {
               <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
                 <video
                   ref={videoRef}
-                  src="/code-analysis-demo.mp4"
                   autoPlay
                   loop
                   muted={isMuted}
                   playsInline
                   className="w-full h-full object-cover"
-                />
+                >
+                  <source src={getVideoSources("code-analysis-demo.mp4").cdn} type="video/mp4" />
+                  <source src={getVideoSources("code-analysis-demo.mp4").local} type="video/mp4" />
+                </video>
 
                 {/* Video Controls Overlay */}
                 <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 pointer-events-none">

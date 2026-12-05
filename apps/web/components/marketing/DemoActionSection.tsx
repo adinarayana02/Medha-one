@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import Link from "next/link";
+import { getVideoSources } from "@/lib/media";
 import { Play, Monitor, ShieldCheck, CheckCircle2, Video, Volume2, VolumeX } from "lucide-react";
 
 export function DemoActionSection() {
@@ -60,7 +61,6 @@ export function DemoActionSection() {
           <div className="relative aspect-video bg-black rounded-b-xl overflow-hidden flex items-center justify-center group">
             <video
               ref={videoRef}
-              src="/final-demo-video.mp4"
               preload="metadata"
               controls={isPlaying}
               loop
@@ -69,7 +69,10 @@ export function DemoActionSection() {
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
               className="w-full h-full object-contain"
-            />
+            >
+              <source src={getVideoSources("final-demo-video.mp4").cdn} type="video/mp4" />
+              <source src={getVideoSources("final-demo-video.mp4").local} type="video/mp4" />
+            </video>
 
             {/* Play Button Overlay when paused */}
             {!isPlaying && (
