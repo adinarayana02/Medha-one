@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,8 @@ from src.routes.routes import root_router
 
 
 async def _warm_pool() -> None:
+    if os.getenv("VERCEL"):
+        return
     async def _ping() -> None:
         async with AsyncReadSessionLocal() as s:
             await s.execute(text("SELECT 1"))
@@ -26,8 +29,11 @@ async def _warm_pool() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await init_db()
-    await _warm_pool()
+    try:
+        await init_db()
+        await _warm_pool()
+    except Exception as exc:
+        print(f"Database startup initialization skipped/degraded: {exc}")
     try:
         yield
     finally:

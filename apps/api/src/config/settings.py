@@ -32,8 +32,12 @@ class Settings(BaseSettings):
     SUPABASE_JWKS_URL: str = "https://orjajmwdyzmqatphowxg.supabase.co/auth/v1/.well-known/jwks.json"
     SUPABASE_JWT_SECRET: Optional[str] = None
 
-    # Database: Supabase PostgreSQL (asyncpg) or SQLite fallback
-    DATABASE_URL: str = f"sqlite+aiosqlite:///{(BASE_DIR / 'medha_one.db').as_posix()}"
+    # Database: Supabase PostgreSQL (asyncpg) or writable SQLite fallback
+    DATABASE_URL: str = (
+        f"sqlite+aiosqlite:///{(Path(tempfile.gettempdir()) / 'medha_one.db').as_posix()}"
+        if os.getenv("VERCEL")
+        else f"sqlite+aiosqlite:///{(BASE_DIR / 'medha_one.db').as_posix()}"
+    )
 
     # AI Providers (All keys kept strictly on backend)
     OPENROUTER_API_KEY: Optional[str] = None

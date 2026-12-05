@@ -1,3 +1,5 @@
+import os
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import uuid
 from datetime import datetime, timezone
 from typing import AsyncGenerator
@@ -5,6 +7,7 @@ from typing import AsyncGenerator
 from sqlalchemy import DateTime, Uuid
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.pool import NullPool
 
 from src.config.settings import settings
 
@@ -30,6 +33,38 @@ class TimestampMixin:
     )
 
 
+def _normalize_postgres_url(raw_url: str) -> tuple[str, dict]:
+    db_url = raw_url.strip()
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql+asyncpg://" + db_url[len("postgres://") :]
+    elif db_url.startswith("postgresql://"):
+        db_url = "postgresql+asyncpg://" + db_url[len("postgresql://") :]
+
+    connect_args: dict = {
+        "statement_cache_size": 0,
+        "prepared_statement_cache_size": 0,
+    }
+    parsed = urlsplit(db_url)
+    kept_params = []
+    for k, v in parse_qsl(parsed.query, keep_blank_values=True):
+        kl = k.lower()
+        if kl in ("ssl", "sslmode"):
+            if v.lower() in ("require", "verify-ca", "verify-full", "true", "1"):
+                connect_args["ssl"] = "require"
+        elif kl == "pgbouncer":
+            continue
+        else:
+            kept_params.append((k, v))
+
+    if "supabase.com" in (parsed.hostname or "") and "ssl" not in connect_args:
+        connect_args["ssl"] = "require"
+
+    clean_url = urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, urlencode(kept_params), parsed.fragment)
+    )
+    return clean_url, connect_args
+
+
 def _build_engine():
     db_url = settings.DATABASE_URL
     if db_url.startswith("sqlite"):
@@ -39,20 +74,17 @@ def _build_engine():
             connect_args={"check_same_thread": False},
         )
 
-    # Normalize SSL query param for asyncpg & disable statement cache for PgBouncer (port 6543)
-    connect_args = {
-        "statement_cache_size": 0,
-        "prepared_statement_cache_size": 0,
-    }
-    if "?ssl=require" in db_url:
-        db_url = db_url.replace("?ssl=require", "")
-        connect_args["ssl"] = "require"
-    elif "&ssl=require" in db_url:
-        db_url = db_url.replace("&ssl=require", "")
-        connect_args["ssl"] = "require"
+    clean_url, connect_args = _normalize_postgres_url(db_url)
+    if os.getenv("VERCEL"):
+        return create_async_engine(
+            clean_url,
+            echo=False,
+            poolclass=NullPool,
+            connect_args=connect_args,
+        )
 
     return create_async_engine(
-        db_url,
+        clean_url,
         echo=False,
         pool_pre_ping=False,
         pool_recycle=180,
@@ -65,7 +97,7 @@ def _build_engine():
 engine = _build_engine()
 read_engine = (
     engine
-    if settings.DATABASE_URL.startswith("sqlite")
+    if engine.dialect.name == "sqlite"
     else engine.execution_options(isolation_level="AUTOCOMMIT")
 )
 
