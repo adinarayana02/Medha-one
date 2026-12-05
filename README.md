@@ -86,7 +86,7 @@ $env:PYTHONPATH="."
 pytest tests/test_api.py -v -p no:asyncio
 
 # Start development server on port 8000
-uvicorn app.main:app --reload --port 8000
+uvicorn src.main:app --reload --port 8000
 ```
 - API Documentation (Swagger UI): `http://localhost:8000/docs`
 - Health Check: `http://localhost:8000/health`
