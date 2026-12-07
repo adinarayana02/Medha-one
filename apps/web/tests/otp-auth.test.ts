@@ -230,9 +230,15 @@ test("resendSignupOtpCode enforces 60s cooldown and handles Supabase rate limits
   assert.match(rlRes.error || "", /wait 45 seconds/i);
 });
 
-test("mapOtpAuthError handles network errors and unconfirmed login errors safely", () => {
+test("mapOtpAuthError handles network, database, SMTP, and unconfirmed login errors safely", () => {
   const netErr = mapOtpAuthError(new Error("Failed to fetch"), "verify");
   assert.match(netErr.message, /Network error/i);
+
+  const dbErr = mapOtpAuthError({ message: "Database error saving new user" }, "signup");
+  assert.match(dbErr.message, /database issue/i);
+
+  const smtpErr = mapOtpAuthError({ message: "Error sending confirmation email" }, "signup");
+  assert.match(smtpErr.message, /deliver the verification email/i);
 
   const unconfirmedLogin = mapOtpAuthError({ message: "Email not confirmed" }, "login");
   assert.equal(unconfirmedLogin.requiresVerification, true);

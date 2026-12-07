@@ -173,7 +173,31 @@ export function mapOtpAuthError(
     };
   }
 
+  if (lower.includes("database error")) {
+    return {
+      message: "Account setup encountered a temporary database issue. Please try again in a moment.",
+    };
+  }
+
+  if (lower.includes("sending") && lower.includes("email")) {
+    return {
+      message: "We could not deliver the verification email right now. Please check your email address or try again shortly.",
+    };
+  }
+
+  if (lower.includes("email") && lower.includes("invalid")) {
+    return {
+      message: "Please enter a valid email address that can receive verification codes.",
+    };
+  }
+
+  if (lower.includes("signups not allowed") || lower.includes("signup disabled")) {
+    return {
+      message: "New email registrations are currently disabled. Please contact support.",
+    };
+  }
+
   return {
-    message: "Unable to create your account right now. Please try again.",
+    message: raw && raw.length < 180 ? raw : "Unable to create your account right now. Please try again.",
   };
 }
