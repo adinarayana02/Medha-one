@@ -4,6 +4,13 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { apiRequest } from "@/lib/api-client";
+import { mapOtpAuthError, normalizeEmail } from "@/lib/auth-validation";
+import {
+  isSupabaseUserVerified,
+  resendSignupOtpCode,
+  signUpWithEmailOtp,
+  verifyEmailOtpCode,
+} from "@/services/otp.service";
 
 export interface User {
   id: string;
@@ -30,12 +37,25 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password?: string) => Promise<{ success: boolean; error?: string }>;
+  login: (
+    email: string,
+    password?: string
+  ) => Promise<{ success: boolean; error?: string; requiresVerification?: boolean; email?: string }>;
   register: (
     name: string,
     email: string,
     password?: string
-  ) => Promise<{ success: boolean; error?: string; needsEmailConfirmation?: boolean }>;
+  ) => Promise<{
+    success: boolean;
+    error?: string;
+    needsEmailConfirmation?: boolean;
+    email?: string;
+    maskedEmail?: string;
+  }>;
+  verifyEmailOtp: (email: string, otp: string) => Promise<{ success: boolean; error?: string }>;
+  resendVerificationOtp: (
+    email: string
+  ) => Promise<{ success: boolean; message?: string; retryAfterSeconds?: number; error?: string }>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -68,7 +88,7 @@ function mapBackendUser(data: any): User {
     desiMode: Boolean(data.desi_mode),
     syncToken: data.sync_token || null,
     hasPassword: Boolean(data.has_password),
-    isConfirmed: true,
+    isConfirmed: data.is_verified !== undefined ? Boolean(data.is_verified) : true,
   };
 }
 
@@ -115,15 +135,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setToken(accessToken);
       const profile = await apiRequest("/users/me");
       const mapped = mapBackendUser(profile);
+      if (mapped.isConfirmed === false) {
+        localStorage.removeItem("medha_token");
+        localStorage.removeItem("medha_user");
+        setToken(null);
+        setUser(mapped);
+        return mapped;
+      }
       setUser(mapped);
       localStorage.setItem("medha_user", JSON.stringify(mapped));
       return mapped;
     } catch (err: any) {
       if (err?.status === 401 || err?.status === 403) {
+        const isUnverifiedError =
+          err?.status === 403 &&
+          typeof err?.message === "string" &&
+          err.message.includes("EMAIL_NOT_VERIFIED");
         const {
           data: { session },
         } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-        if (!session?.access_token) {
+        if (isUnverifiedError || !session?.access_token) {
           localStorage.removeItem("medha_token");
           localStorage.removeItem("medha_user");
           setToken(null);
@@ -154,7 +185,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
           if (cachedUser) {
             try {
-              setUser(JSON.parse(cachedUser));
+              const parsed = JSON.parse(cachedUser);
+              if (parsed?.isConfirmed !== false) {
+                setUser(parsed);
+              } else {
+                localStorage.removeItem("medha_user");
+              }
             } catch {
               localStorage.removeItem("medha_user");
             }
@@ -166,11 +202,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } = await supabase.auth.getSession();
 
         if (session?.access_token) {
-          const synced = await syncWithBackend(session.access_token);
-          if (!synced && session.user) {
-            const fallback = mapSupabaseUser(session.user);
-            setUser(fallback);
-            localStorage.setItem("medha_user", JSON.stringify(fallback));
+          if (session.user && !isSupabaseUserVerified(session.user)) {
+            await supabase.auth.signOut().catch(() => {});
+            localStorage.removeItem("medha_token");
+            localStorage.removeItem("medha_user");
+            setToken(null);
+            setUser(null);
+          } else {
+            const synced = await syncWithBackend(session.access_token);
+            if (!synced && session.user && isSupabaseUserVerified(session.user)) {
+              const fallback = mapSupabaseUser(session.user);
+              setUser(fallback);
+              localStorage.setItem("medha_user", JSON.stringify(fallback));
+            }
           }
         } else if (activeToken) {
           await syncWithBackend(activeToken);
@@ -255,16 +299,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!password) {
         return { success: false, error: "Password is required." };
       }
-      const cleanEmail = email.trim().toLowerCase();
+      const cleanEmail = normalizeEmail(email);
 
       // 1. Try FastAPI backend login first
       let backendError = "";
+      let backendStatus: number | undefined;
       try {
         const res = await apiRequest<{ access_token: string; user: any }>("/auth/login", {
           method: "POST",
           skipAuth: true,
           body: JSON.stringify({ email: cleanEmail, password }),
         });
+        if (res.user?.is_verified === false) {
+          return {
+            success: false,
+            requiresVerification: true,
+            email: cleanEmail,
+            error: "Please verify your email address with the 6-digit code sent to your inbox.",
+          };
+        }
         if (res.access_token && res.user) {
           applyAuthenticatedUser(res.access_token, res.user);
           return { success: true };
@@ -275,28 +328,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (err: any) {
         backendError = err?.message || "";
+        backendStatus = err?.status;
       }
 
-      if (backendError.startsWith("NO_LOCAL_PASSWORD:")) {
+      if (backendStatus === 403 && backendError.includes("EMAIL_NOT_VERIFIED")) {
         return {
           success: false,
-          error: backendError.replace("NO_LOCAL_PASSWORD:", "").trim(),
+          requiresVerification: true,
+          email: cleanEmail,
+          error: "Please verify your email address with the 6-digit code sent to your inbox.",
         };
       }
       if (backendError.toLowerCase().includes("disabled")) {
         return { success: false, error: backendError };
       }
 
-      // 2. Fallback to Supabase Auth (for accounts created directly via Supabase Auth)
+      // 2. Fallback to Supabase Auth (supports OTP-registered and Supabase-managed accounts)
       const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
       });
 
-      if (error || !data.session?.access_token) {
+      if (error) {
+        const mapped = mapOtpAuthError(error, "login");
+        if (mapped.requiresVerification) {
+          return {
+            success: false,
+            requiresVerification: true,
+            email: cleanEmail,
+            error: mapped.message,
+          };
+        }
+        if (backendError.startsWith("NO_LOCAL_PASSWORD:")) {
+          return {
+            success: false,
+            error: backendError.replace("NO_LOCAL_PASSWORD:", "").trim(),
+          };
+        }
         return {
           success: false,
-          error: error?.message || backendError || "Invalid email or password.",
+          error: mapped.message || backendError || "Invalid email or password combination.",
+        };
+      }
+
+      if (!data.session?.access_token || !data.user || !isSupabaseUserVerified(data.user)) {
+        await supabase.auth.signOut().catch(() => {});
+        return {
+          success: false,
+          requiresVerification: true,
+          email: cleanEmail,
+          error: "Please verify your email address with the 6-digit code sent to your inbox.",
         };
       }
 
@@ -320,30 +401,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!password) {
         return { success: false, error: "Password is required." };
       }
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanName = name.trim();
-
-      // Register directly via FastAPI backend (hashes password, provisions DB bundle, returns JWT)
-      const res = await apiRequest<{ access_token: string; user: any }>("/auth/register", {
-        method: "POST",
-        skipAuth: true,
-        body: JSON.stringify({ name: cleanName, email: cleanEmail, password }),
-      });
-
-      if (res.access_token && res.user) {
-        applyAuthenticatedUser(res.access_token, res.user);
-        return { success: true, needsEmailConfirmation: false };
-      }
-      if (res.access_token) {
-        await syncWithBackend(res.access_token);
-        return { success: true, needsEmailConfirmation: false };
-      }
-      return { success: false, error: "Registration failed." };
+      return await signUpWithEmailOtp(name, email, password);
     } catch (err: any) {
       return { success: false, error: err.message || "Registration failed." };
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const verifyEmailOtp = async (email: string, otp: string) => {
+    setIsLoading(true);
+    try {
+      const result = await verifyEmailOtpCode(email, otp);
+      if (!result.success || !result.user || !isSupabaseUserVerified(result.user) || !result.session?.access_token) {
+        return { success: false, error: result.error || "Invalid or expired verification code." };
+      }
+
+      const synced = await syncWithBackend(result.session.access_token);
+      if (!synced) {
+        const mapped = mapSupabaseUser(result.user);
+        if (!mapped.isConfirmed) {
+          return { success: false, error: "Email verification could not be confirmed." };
+        }
+        localStorage.setItem("medha_token", result.session.access_token);
+        localStorage.setItem("medha_user", JSON.stringify(mapped));
+        setToken(result.session.access_token);
+        setUser(mapped);
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || "Verification failed." };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const resendVerificationOtp = async (email: string) => {
+    return resendSignupOtpCode(email);
   };
 
   const loginWithGoogle = async () => {
@@ -413,6 +508,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         register,
+        verifyEmailOtp,
+        resendVerificationOtp,
         loginWithGoogle,
         logout,
         refreshUser,

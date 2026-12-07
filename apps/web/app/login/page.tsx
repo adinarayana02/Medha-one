@@ -21,11 +21,16 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isLoading && user) {
-      router.replace("/app");
+      if (user.isConfirmed === false) {
+        const targetEmail = user.email ? `?email=${encodeURIComponent(user.email)}` : "";
+        router.replace(`/verify-email${targetEmail}`);
+      } else {
+        router.replace("/app");
+      }
     }
   }, [isLoading, user, router]);
 
-  if (!isLoading && user) {
+  if (!isLoading && user && user.isConfirmed !== false) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-medha-bg text-medha-secondary text-sm">
         Already signed in. Opening your workspace...
@@ -47,6 +52,9 @@ export default function LoginPage() {
     const res = await login(email, password);
     if (res.success) {
       router.push("/app");
+    } else if (res.requiresVerification) {
+      const targetEmail = res.email || email.trim().toLowerCase();
+      router.push(`/verify-email?email=${encodeURIComponent(targetEmail)}`);
     } else {
       setError(res.error || "Authentication failed.");
       setIsSubmitting(false);

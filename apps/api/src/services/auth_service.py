@@ -112,6 +112,12 @@ class AuthService:
         if not user.is_active:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled.")
 
+        if not user.is_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="EMAIL_NOT_VERIFIED: Please verify your email address before signing in.",
+            )
+
         user_payload = await UserService.get_full_profile(db, user)
         token = create_access_token({"sub": user.id, "email": user.email, "role": user.role})
         return {

@@ -8,6 +8,13 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { Eye, EyeOff, ShieldCheck, CheckCircle2, ArrowRight } from "lucide-react";
+import { OtpVerificationPanel } from "@/components/auth/OtpVerificationPanel";
+import {
+  normalizeEmail,
+  validateEmail,
+  validateFullName,
+  validatePassword,
+} from "@/lib/auth-validation";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
@@ -16,20 +23,22 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
+  const [step, setStep] = useState<"form" | "verify">("form");
+  const [pendingEmail, setPendingEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { user, isLoading, register, loginWithGoogle } = useAuth();
+  const { user, isLoading, register, verifyEmailOtp, resendVerificationOtp, loginWithGoogle } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!isLoading && user) {
+    if (!isLoading && user && user.isConfirmed !== false) {
       router.replace("/app");
     }
   }, [isLoading, user, router]);
 
-  if (!isLoading && user) {
+  if (!isLoading && user && user.isConfirmed !== false) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-medha-bg text-medha-secondary text-sm">
         Already signed in. Opening your workspace...
@@ -39,17 +48,29 @@ export default function RegisterPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError(null);
     setSuccessMessage(null);
 
-    if (!name || !email || !password) {
-      setError("Please fill out all required fields.");
+    const nameErr = validateFullName(name);
+    if (nameErr) {
+      setError(nameErr);
       return;
     }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+
+    const cleanEmail = normalizeEmail(email);
+    const emailErr = validateEmail(cleanEmail);
+    if (emailErr) {
+      setError(emailErr);
       return;
     }
+
+    const pwErr = validatePassword(password);
+    if (pwErr) {
+      setError(pwErr);
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -60,11 +81,19 @@ export default function RegisterPage() {
     }
 
     setIsSubmitting(true);
-    const res = await register(name, email, password);
-    if (res.success) {
-      router.push("/app");
-    } else {
-      setError(res.error || "Registration failed.");
+    try {
+      const res = await register(name.trim(), cleanEmail, password);
+      if (res.success && res.needsEmailConfirmation) {
+        setPendingEmail(res.email || cleanEmail);
+        setPassword("");
+        setConfirmPassword("");
+        setStep("verify");
+      } else if (res.success) {
+        router.push("/app");
+      } else {
+        setError(res.error || "Registration failed.");
+      }
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -140,6 +169,28 @@ export default function RegisterPage() {
         </div>
 
         <div className="max-w-md w-full mx-auto space-y-6">
+          {step === "verify" ? (
+            <OtpVerificationPanel
+              email={pendingEmail}
+              initialCooldownSeconds={60}
+              onVerify={async (otp) => {
+                const res = await verifyEmailOtp(pendingEmail, otp);
+                if (res.success) {
+                  window.setTimeout(() => {
+                    router.push("/app");
+                  }, 450);
+                }
+                return res;
+              }}
+              onResend={() => resendVerificationOtp(pendingEmail)}
+              onChangeEmail={() => {
+                setStep("form");
+                setError(null);
+              }}
+              changeEmailLabel="Back to registration"
+            />
+          ) : (
+            <>
           <div className="space-y-1.5">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-medha-text font-heading tracking-tight">
               Create your account
@@ -193,7 +244,7 @@ export default function RegisterPage() {
             </span>
           </div>
 
-          <form onSubmit={handleRegister} className="space-y-3.5">
+          <form onSubmit={handleRegister} className="space-y-3.5" noValidate>
             <Input
               label="Full Name"
               placeholder="e.g. Alex Chen"
@@ -213,7 +264,7 @@ export default function RegisterPage() {
 
             <div>
               <label className="text-xs font-semibold text-medha-text block mb-1">
-                Password (min. 8 characters)
+                Password (min. 8 characters, letter &amp; number)
               </label>
               <div className="relative">
                 <input
@@ -282,6 +333,8 @@ export default function RegisterPage() {
               Sign in to your account
             </Link>
           </p>
+            </>
+          )}
         </div>
 
         <div className="pt-6 text-center text-[11px] text-medha-muted">

@@ -47,10 +47,19 @@ async def _verify_supabase_token_via_auth_api(token: str) -> Optional[Dict[str, 
             )
             if resp.status_code == 200:
                 user_data = resp.json()
+                user_meta = user_data.get("user_metadata") or {}
+                email_confirmed_at = user_data.get("email_confirmed_at")
+                confirmed_at = user_data.get("confirmed_at")
                 return {
                     "sub": user_data.get("id"),
                     "email": user_data.get("email"),
-                    "user_metadata": user_data.get("user_metadata") or {},
+                    "user_metadata": user_meta,
+                    "app_metadata": user_data.get("app_metadata") or {},
+                    "email_confirmed_at": email_confirmed_at,
+                    "confirmed_at": confirmed_at,
+                    "email_verified": bool(
+                        email_confirmed_at or confirmed_at or user_meta.get("email_verified")
+                    ),
                     "provider": "supabase",
                 }
     except Exception:

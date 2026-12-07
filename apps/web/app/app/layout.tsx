@@ -45,6 +45,9 @@ export default function DashboardLayout({
   useEffect(() => {
     if (!isLoading && !user) {
       router.replace("/login");
+    } else if (!isLoading && user && user.isConfirmed === false) {
+      const targetEmail = user.email ? `?email=${encodeURIComponent(user.email)}` : "";
+      router.replace(`/verify-email${targetEmail}`);
     } else if (!isLoading && user && typeof window !== "undefined") {
       const target = sessionStorage.getItem("medha_after_login_redirect");
       if (target) {
@@ -85,7 +88,7 @@ export default function DashboardLayout({
     };
   }, [user, pathname, syncWorkspaceState, refreshUser]);
 
-  if (isLoading || !user) {
+  if (isLoading || !user || user.isConfirmed === false) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8F7F4] dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 text-sm">
         Verifying authenticated workspace...

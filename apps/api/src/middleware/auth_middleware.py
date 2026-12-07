@@ -35,12 +35,28 @@ async def _load_user_by_id(db: AsyncSession, user_id: str) -> Optional[User]:
     ).unique().scalar_one_or_none()
 
 
+def is_supabase_email_verified(payload: Dict[str, Any]) -> bool:
+    """Determine whether a decoded Supabase token represents a confirmed email address."""
+    if "email_confirmed_at" in payload or "confirmed_at" in payload:
+        return bool(payload.get("email_confirmed_at") or payload.get("confirmed_at"))
+    if payload.get("email_verified") is False:
+        return False
+    user_meta = payload.get("user_metadata") or {}
+    if "email_verified" in user_meta:
+        return bool(user_meta.get("email_verified"))
+    if payload.get("email_verified") is True:
+        return True
+    return bool(payload.get("sub") and payload.get("email"))
+
+
 async def _ensure_supabase_user_record(payload: Dict[str, Any]) -> Optional[User]:
     """Ensure a Supabase Auth user has synchronized records in public.users/profiles/subscriptions."""
     user_id = payload.get("sub")
     email = (payload.get("email") or "").strip().lower()
     if not user_id or not email:
         return None
+
+    token_verified = is_supabase_email_verified(payload)
 
     async with AsyncSessionLocal() as db:
         user = await _load_user_by_id(db, user_id)
@@ -63,7 +79,7 @@ async def _ensure_supabase_user_record(payload: Dict[str, Any]) -> Optional[User
                 plan_type="free",
                 role="user",
                 is_active=True,
-                is_verified=True,
+                is_verified=token_verified,
             )
             db.add(user)
             await db.flush()
@@ -83,6 +99,10 @@ async def _ensure_supabase_user_record(payload: Dict[str, Any]) -> Optional[User
             db.add(ReadinessMetric(user_id=user.id))
             await db.commit()
             user = await _load_user_by_id(db, user.id)
+        elif token_verified and not user.is_verified:
+            user.is_verified = True
+            await db.commit()
+            user = await _load_user_by_id(db, user.id)
 
         return user
 
@@ -92,14 +112,28 @@ async def _resolve_user(payload: Dict[str, Any], db: AsyncSession) -> User:
     if not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject.")
 
+    is_supabase = payload.get("provider") == "supabase"
+    if is_supabase and not is_supabase_email_verified(payload):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="EMAIL_NOT_VERIFIED: Please verify your email address before accessing your account.",
+        )
+
     user = await _load_user_by_id(db, user_id)
-    if user is None and payload.get("provider") == "supabase":
-        user = await _ensure_supabase_user_record(payload)
+    if (user is None or not user.is_verified) and is_supabase:
+        synced_user = await _ensure_supabase_user_record(payload)
+        if synced_user is not None:
+            user = synced_user
 
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found.")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is disabled.")
+    if not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="EMAIL_NOT_VERIFIED: Please verify your email address before accessing your account.",
+        )
     return user
 
 

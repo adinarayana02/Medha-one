@@ -117,3 +117,27 @@ def test_end_to_end_authenticated_flow(client: TestClient):
     # 6. Admin Route Blocked for Regular User
     admin_res = client.get("/api/v1/platform/analytics", headers=headers)
     assert admin_res.status_code == 403
+
+
+def test_unverified_supabase_token_blocked(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    from src.middleware.auth_middleware import is_supabase_email_verified
+    import src.middleware.auth_middleware as auth_mw
+
+    assert is_supabase_email_verified({"sub": "u1", "email": "a@b.com", "email_confirmed_at": None}) is False
+    assert is_supabase_email_verified({"sub": "u1", "email": "a@b.com", "user_metadata": {"email_verified": False}}) is False
+    assert is_supabase_email_verified({"sub": "u1", "email": "a@b.com", "user_metadata": {"email_verified": True}}) is True
+    assert is_supabase_email_verified({"sub": "u1", "email": "a@b.com", "email_confirmed_at": "2026-01-01T00:00:00Z"}) is True
+
+    async def fake_decode_unverified(_token: str):
+        return {
+            "sub": str(uuid.uuid4()),
+            "email": "unverified@medha-one.com",
+            "provider": "supabase",
+            "user_metadata": {"email_verified": False},
+            "email_confirmed_at": None,
+        }
+
+    monkeypatch.setattr(auth_mw, "decode_token", fake_decode_unverified)
+    res = client.get("/api/v1/users/me", headers={"Authorization": "Bearer fake-unverified-token"})
+    assert res.status_code == 403
+    assert "EMAIL_NOT_VERIFIED" in res.json()["detail"]

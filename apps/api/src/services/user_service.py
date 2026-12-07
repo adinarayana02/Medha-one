@@ -26,6 +26,7 @@ class UserService:
             "desi_mode": bool(profile.desi_mode),
             "sync_token": profile.sync_token,
             "has_password": bool(user.hashed_password),
+            "is_verified": bool(user.is_verified),
             "created_at": user.created_at.isoformat() if user.created_at else None,
         }
 
